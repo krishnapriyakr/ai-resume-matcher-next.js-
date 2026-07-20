@@ -5,9 +5,16 @@ import CredentialsProvider from 'next-auth/providers/credentials'
 import { PrismaAdapter } from '@auth/prisma-adapter'
 import { prisma } from '@/lib/prisma'
 import bcrypt from 'bcryptjs'
+import { neon } from '@neondatabase/serverless'
+import { PrismaNeon } from '@prisma/adapter-neon'
+
+// ✅ Create the adapter for NextAuth
+const connectionString = process.env.DATABASE_URL!
+const neonClient = neon(connectionString)
+const adapter = new PrismaNeon(neonClient)
 
 const handler = NextAuth({
-  adapter: PrismaAdapter(prisma),
+  adapter: PrismaAdapter(adapter),  // ✅ Use the adapter here
   providers: [
     CredentialsProvider({
       name: 'Credentials',
@@ -16,29 +23,24 @@ const handler = NextAuth({
         password: { label: 'Password', type: 'password' }
       },
       async authorize(credentials) {
-        // Check if credentials exist
         if (!credentials?.email || !credentials?.password) {
           return null
         }
 
-        // Find user in database
         const user = await prisma.user.findUnique({
           where: { email: credentials.email }
         })
 
-        // If user doesn't exist or no password (OAuth user)
         if (!user || !user.password) {
           return null
         }
 
-        // Compare password with hashed password
         const isValid = await bcrypt.compare(credentials.password, user.password)
 
         if (!isValid) {
           return null
         }
 
-        // Return user object
         return {
           id: user.id,
           email: user.email,
@@ -52,7 +54,6 @@ const handler = NextAuth({
     strategy: 'jwt'
   },
   callbacks: {
-    // Add role and id to JWT token
     async jwt({ token, user }) {
       if (user) {
         token.role = user.role
@@ -60,7 +61,6 @@ const handler = NextAuth({
       }
       return token
     },
-    // Add role and id to session
     async session({ session, token }) {
       if (session.user) {
         session.user.role = token.role as string

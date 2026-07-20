@@ -7,19 +7,13 @@ export async function setupAdmin() {
   try {
     // ✅ Check if DATABASE_URL is set
     if (!process.env.DATABASE_URL) {
-      console.log(' DATABASE_URL not set. Skipping admin setup.')
+      console.log('⚠️ DATABASE_URL not set. Skipping admin setup.')
       return
     }
 
-    // ✅ Check if admin credentials are set
-    const adminEmail = process.env.ADMIN_EMAIL
-    const adminPassword = process.env.ADMIN_PASSWORD
+    const adminEmail = process.env.ADMIN_EMAIL || 'admin@company.com'
+    const adminPassword = process.env.ADMIN_PASSWORD || 'admin123'
     const adminName = process.env.ADMIN_NAME || 'System Admin'
-
-    if (!adminEmail || !adminPassword) {
-      console.log(' Admin credentials not set in environment variables')
-      return
-    }
 
     // ✅ Check if admin already exists
     const existingAdmin = await prisma.user.findUnique({
@@ -38,11 +32,11 @@ export async function setupAdmin() {
         },
       })
 
-      console.log(` Admin created: ${adminEmail}`)
+      console.log(`✅ Admin created: ${adminEmail}`)
     } else {
-      console.log(` Admin already exists: ${adminEmail}`)
+      console.log(`✅ Admin already exists: ${adminEmail}`)
     }
   } catch (error) {
-    console.error(' Admin setup error:', error)
+    console.error('⚠️ Admin setup error:', error)
   }
 }

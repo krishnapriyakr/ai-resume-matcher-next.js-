@@ -6,11 +6,10 @@ import { useState } from 'react'
 import { signIn } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-
-import { toast } from 'react-hot-toast'
-import { Input } from '@/app/components/ui/Input'
+import { Card, CardBody, CardHeader } from '@/app/components/ui/Card'
 import { Button } from '@/app/components/ui/Button'
-import { Card, CardBody, CardFooter, CardHeader } from '@/app/components/ui/Card'
+import { Input } from '@/app/components/ui/Input'
+import { toast } from 'react-hot-toast'
 
 export default function LoginPage() {
   const router = useRouter()
@@ -24,7 +23,6 @@ export default function LoginPage() {
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target
     setFormData((prev) => ({ ...prev, [name]: value }))
-    // Clear error when user types
     if (errors[name as keyof typeof errors]) {
       setErrors((prev) => ({ ...prev, [name]: undefined }))
     }
@@ -33,7 +31,6 @@ export default function LoginPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     
-    // Basic validation
     const newErrors: { email?: string; password?: string } = {}
     if (!formData.email) newErrors.email = 'Email is required'
     if (!formData.password) newErrors.password = 'Password is required'
@@ -78,7 +75,7 @@ export default function LoginPage() {
           </p>
         </CardHeader>
         <CardBody>
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} className="space-y-4" suppressHydrationWarning>
             <Input
               label="Email"
               type="email"
@@ -87,6 +84,7 @@ export default function LoginPage() {
               onChange={handleChange}
               error={errors.email}
               placeholder="you@company.com"
+              suppressHydrationWarning
             />
             <Input
               label="Password"
@@ -96,11 +94,13 @@ export default function LoginPage() {
               onChange={handleChange}
               error={errors.password}
               placeholder="••••••••"
+              suppressHydrationWarning
             />
             <Button
               type="submit"
               className="w-full"
               isLoading={isLoading}
+              suppressHydrationWarning
             >
               Sign In
             </Button>
