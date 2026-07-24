@@ -40,10 +40,10 @@ export async function POST(request: Request) {
       )
     }
 
-    // ✅ Remove password from response
+    //  Remove password from response
     const { password: _, ...userWithoutPassword } = user
 
-    // ✅ Return user data (session will be handled by NextAuth)
+    // Return user data (session will be handled by NextAuth)
     return NextResponse.json({
       message: 'Login successful',
       user: userWithoutPassword,

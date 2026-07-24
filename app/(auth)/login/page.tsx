@@ -1,9 +1,6 @@
-// app/(auth)/login/page.tsx
-
 'use client'
 
 import { useState } from 'react'
-import { signIn } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { Card, CardBody, CardHeader } from '@/app/components/ui/Card'
@@ -43,21 +40,27 @@ export default function LoginPage() {
     setIsLoading(true)
 
     try {
-      const result = await signIn('credentials', {
-        email: formData.email,
-        password: formData.password,
-        redirect: false,
+      // ✅ Call your custom login API
+      const response = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: formData.email,
+          password: formData.password,
+        }),
       })
 
-      if (result?.error) {
-        toast.error('Invalid email or password')
-      } else {
-        toast.success('Login successful!')
-        router.push('/dashboard')
-        router.refresh()
+      const data = await response.json()
+
+      if (!response.ok) {
+        throw new Error(data.error || 'Invalid credentials')
       }
-    } catch (error) {
-      toast.error('Something went wrong')
+
+      toast.success('Login successful!')
+      router.push('/dashboard')
+      router.refresh()
+    } catch (error: any) {
+      toast.error(error.message || 'Something went wrong')
     } finally {
       setIsLoading(false)
     }
@@ -75,7 +78,7 @@ export default function LoginPage() {
           </p>
         </CardHeader>
         <CardBody>
-          <form onSubmit={handleSubmit} className="space-y-4" suppressHydrationWarning>
+          <form onSubmit={handleSubmit} className="space-y-4 text-black" suppressHydrationWarning>
             <Input
               label="Email"
               type="email"
