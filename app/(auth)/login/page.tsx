@@ -40,7 +40,6 @@ export default function LoginPage() {
     setIsLoading(true)
 
     try {
-      // ✅ Call your custom login API
       const response = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -56,8 +55,22 @@ export default function LoginPage() {
         throw new Error(data.error || 'Invalid credentials')
       }
 
+      // ✅ Store user data in localStorage
+      localStorage.setItem('user', JSON.stringify(data.user))
+      localStorage.setItem('isAuthenticated', 'true')
+      
       toast.success('Login successful!')
-      router.push('/dashboard')
+      
+      // ✅ Navigate based on role
+      const role = data.user?.role || 'USER'
+      if (role === 'ADMIN') {
+        router.push('/dashboard/admin')
+      } else if (role === 'HR') {
+        router.push('/dashboard/hr')
+      } else {
+        router.push('/dashboard')
+      }
+      
       router.refresh()
     } catch (error: any) {
       toast.error(error.message || 'Something went wrong')

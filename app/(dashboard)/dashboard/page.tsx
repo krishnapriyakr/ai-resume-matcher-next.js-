@@ -2,7 +2,6 @@
 
 import { getServerSession } from 'next-auth'
 import { redirect } from 'next/navigation'
-import { prisma } from '@/lib/prisma'
 import { Card, CardBody, CardHeader } from '@/app/components/ui/Card'
 
 export default async function DashboardPage() {
@@ -12,20 +11,25 @@ export default async function DashboardPage() {
     redirect('/login')
   }
 
-  const user = await prisma.user.findUnique({
-    where: { email: session.user.email! },
-  })
+  // ✅ Get role directly from session
+  const userRole = session.user.role || 'USER'
+  const userName = session.user.name || 'User'
+
+  console.log('📊 Dashboard - User Role:', userRole)
+  console.log('📊 Dashboard - User Name:', userName)
+  console.log('📊 Dashboard - Session:', session)
 
   return (
     <div className="p-6 max-w-7xl mx-auto">
       <h1 className="text-3xl font-bold text-gray-900 mb-6">
-        Welcome, {user?.name || 'User'}!
+        Welcome, {userName}!
       </h1>
       <p className="text-gray-600 mb-8">
-        You are logged in as: <span className="font-semibold">{user?.role}</span>
+        You are logged in as: <span className="font-semibold">{userRole}</span>
       </p>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        {/* Common Cards for All Users */}
         <Card>
           <CardBody>
             <h2 className="text-lg font-semibold text-gray-800">Upload Resume</h2>
@@ -50,7 +54,8 @@ export default async function DashboardPage() {
           </CardBody>
         </Card>
 
-        {user?.role === 'ADMIN' && (
+        {/* ✅ Admin Panel - Only show for ADMIN role */}
+        {userRole === 'ADMIN' && (
           <Card>
             <CardBody>
               <h2 className="text-lg font-semibold text-gray-800">Admin Panel</h2>
@@ -60,7 +65,8 @@ export default async function DashboardPage() {
           </Card>
         )}
 
-        {user?.role === 'HR' && (
+        {/* ✅ HR Dashboard - Only show for HR role */}
+        {userRole === 'HR' && (
           <Card>
             <CardBody>
               <h2 className="text-lg font-semibold text-gray-800">HR Dashboard</h2>
