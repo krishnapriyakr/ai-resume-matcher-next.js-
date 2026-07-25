@@ -17,6 +17,17 @@ export default async function DashboardPage() {
     where: { email: session.user.email! },
   })
 
+  // ✅ If ADMIN, redirect to admin dashboard
+  if (user?.role === 'ADMIN') {
+    redirect('/dashboard/admin')
+  }
+
+  // ✅ If HR, redirect to HR dashboard
+  if (user?.role === 'HR') {
+    redirect('/dashboard/hr')
+  }
+
+  // ✅ Regular USER dashboard - Only shown to regular users
   return (
     <div className="p-6 max-w-7xl mx-auto">
       <div className="flex justify-between items-center mb-6">
@@ -54,26 +65,6 @@ export default async function DashboardPage() {
             <button className="mt-3 text-blue-600 hover:underline">View applications →</button>
           </CardBody>
         </Card>
-
-        {user?.role === 'ADMIN' && (
-          <Card>
-            <CardBody>
-              <h2 className="text-lg font-semibold text-gray-800">Admin Panel</h2>
-              <p className="text-gray-600 text-sm mt-1">Manage users and system</p>
-              <button className="mt-3 text-blue-600 hover:underline">Go to Admin →</button>
-            </CardBody>
-          </Card>
-        )}
-
-        {user?.role === 'HR' && (
-          <Card>
-            <CardBody>
-              <h2 className="text-lg font-semibold text-gray-800">HR Dashboard</h2>
-              <p className="text-gray-600 text-sm mt-1">Post jobs and review candidates</p>
-              <button className="mt-3 text-blue-600 hover:underline">Go to HR →</button>
-            </CardBody>
-          </Card>
-        )}
       </div>
     </div>
   )
