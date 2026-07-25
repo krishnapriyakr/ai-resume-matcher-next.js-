@@ -1,12 +1,13 @@
+// app/api/auth/[...nextauth]/route.ts
+
 import NextAuth from 'next-auth'
 import CredentialsProvider from 'next-auth/providers/credentials'
 import { PrismaAdapter } from '@auth/prisma-adapter'
 import { PrismaNeon } from '@prisma/adapter-neon'
-import { Pool } from '@neondatabase/serverless'  // ✅ Import Pool
+import { Pool } from '@neondatabase/serverless'
 import { prisma } from '@/lib/prisma'
 import bcrypt from 'bcryptjs'
 
-// ✅ Create Pool and adapter for NextAuth
 const connectionString = process.env.DATABASE_URL!
 const pool = new Pool({ connectionString })
 const adapter = new PrismaNeon(pool)

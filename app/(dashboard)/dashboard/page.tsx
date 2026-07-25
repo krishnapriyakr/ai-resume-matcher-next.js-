@@ -2,7 +2,9 @@
 
 import { getServerSession } from 'next-auth'
 import { redirect } from 'next/navigation'
+import { prisma } from '@/lib/prisma'
 import { Card, CardBody, CardHeader } from '@/app/components/ui/Card'
+import { LogoutButton } from '@/app/components/LogoutButton'
 
 export default async function DashboardPage() {
   const session = await getServerSession()
@@ -11,25 +13,24 @@ export default async function DashboardPage() {
     redirect('/login')
   }
 
-  // ✅ Get role directly from session
-  const userRole = session.user.role || 'USER'
-  const userName = session.user.name || 'User'
-
-  console.log('📊 Dashboard - User Role:', userRole)
-  console.log('📊 Dashboard - User Name:', userName)
-  console.log('📊 Dashboard - Session:', session)
+  const user = await prisma.user.findUnique({
+    where: { email: session.user.email! },
+  })
 
   return (
     <div className="p-6 max-w-7xl mx-auto">
-      <h1 className="text-3xl font-bold text-gray-900 mb-6">
-        Welcome, {userName}!
-      </h1>
+      <div className="flex justify-between items-center mb-6">
+        <h1 className="text-3xl font-bold text-gray-900">
+          Welcome, {user?.name || 'User'}!
+        </h1>
+        <LogoutButton />
+      </div>
+      
       <p className="text-gray-600 mb-8">
-        You are logged in as: <span className="font-semibold">{userRole}</span>
+        You are logged in as: <span className="font-semibold">{user?.role}</span>
       </p>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {/* Common Cards for All Users */}
         <Card>
           <CardBody>
             <h2 className="text-lg font-semibold text-gray-800">Upload Resume</h2>
@@ -54,8 +55,7 @@ export default async function DashboardPage() {
           </CardBody>
         </Card>
 
-        {/* ✅ Admin Panel - Only show for ADMIN role */}
-        {userRole === 'ADMIN' && (
+        {user?.role === 'ADMIN' && (
           <Card>
             <CardBody>
               <h2 className="text-lg font-semibold text-gray-800">Admin Panel</h2>
@@ -65,8 +65,7 @@ export default async function DashboardPage() {
           </Card>
         )}
 
-        {/* ✅ HR Dashboard - Only show for HR role */}
-        {userRole === 'HR' && (
+        {user?.role === 'HR' && (
           <Card>
             <CardBody>
               <h2 className="text-lg font-semibold text-gray-800">HR Dashboard</h2>

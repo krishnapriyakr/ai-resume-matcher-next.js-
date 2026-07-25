@@ -1,7 +1,10 @@
+// app/(auth)/login/page.tsx
+
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { signIn } from 'next-auth/react'
+import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { Card, CardBody, CardHeader } from '@/app/components/ui/Card'
 import { Button } from '@/app/components/ui/Button'
@@ -10,6 +13,9 @@ import { toast } from 'react-hot-toast'
 
 export default function LoginPage() {
   const router = useRouter()
+  const searchParams = useSearchParams()
+  const callbackUrl = searchParams.get('callbackUrl') || '/dashboard'
+  
   const [isLoading, setIsLoading] = useState(false)
   const [formData, setFormData] = useState({
     email: '',
@@ -27,7 +33,7 @@ export default function LoginPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    
+
     const newErrors: { email?: string; password?: string } = {}
     if (!formData.email) newErrors.email = 'Email is required'
     if (!formData.password) newErrors.password = 'Password is required'
@@ -40,40 +46,23 @@ export default function LoginPage() {
     setIsLoading(true)
 
     try {
-      const response = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: formData.email,
-          password: formData.password,
-        }),
+      const result = await signIn('credentials', {
+        email: formData.email,
+        password: formData.password,
+        redirect: false,
+        callbackUrl: callbackUrl,
       })
 
-      const data = await response.json()
-
-      if (!response.ok) {
-        throw new Error(data.error || 'Invalid credentials')
-      }
-
-      // ✅ Store user data in localStorage
-      localStorage.setItem('user', JSON.stringify(data.user))
-      localStorage.setItem('isAuthenticated', 'true')
-      
-      toast.success('Login successful!')
-      
-      // ✅ Navigate based on role
-      const role = data.user?.role || 'USER'
-      if (role === 'ADMIN') {
-        router.push('/dashboard/admin')
-      } else if (role === 'HR') {
-        router.push('/dashboard/hr')
+      if (result?.error) {
+        toast.error('Invalid email or password')
       } else {
-        router.push('/dashboard')
+        toast.success('Login successful!')
+        // Redirect to the callback URL or dashboard
+        router.push(callbackUrl)
+        router.refresh()
       }
-      
-      router.refresh()
-    } catch (error: any) {
-      toast.error(error.message || 'Something went wrong')
+    } catch (error) {
+      toast.error('Something went wrong')
     } finally {
       setIsLoading(false)
     }
@@ -91,7 +80,7 @@ export default function LoginPage() {
           </p>
         </CardHeader>
         <CardBody>
-          <form onSubmit={handleSubmit} className="space-y-4 text-black" suppressHydrationWarning>
+          <form onSubmit={handleSubmit} className="space-y-4">
             <Input
               label="Email"
               type="email"
@@ -100,7 +89,6 @@ export default function LoginPage() {
               onChange={handleChange}
               error={errors.email}
               placeholder="you@company.com"
-              suppressHydrationWarning
             />
             <Input
               label="Password"
@@ -110,13 +98,11 @@ export default function LoginPage() {
               onChange={handleChange}
               error={errors.password}
               placeholder="••••••••"
-              suppressHydrationWarning
             />
             <Button
               type="submit"
               className="w-full"
               isLoading={isLoading}
-              suppressHydrationWarning
             >
               Sign In
             </Button>
