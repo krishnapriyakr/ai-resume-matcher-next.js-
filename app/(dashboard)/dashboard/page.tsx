@@ -62,6 +62,16 @@ export default async function DashboardPage() {
             </CardBody>
           </Card>
         </Link>
+         <Link href="/dashboard/resumes">
+          <Card className="hover:shadow-lg transition cursor-pointer">
+            <CardBody>
+              <div className="text-3xl mb-2">📄</div>
+              <h2 className="text-lg font-semibold text-gray-800">My Resumes</h2>
+              <p className="text-gray-600 text-sm mt-1">View and manage your resumes</p>
+              <div className="mt-3 text-blue-600 font-medium">View all →</div>
+            </CardBody>
+          </Card>
+        </Link>
 
         <Card>
           <CardBody>
