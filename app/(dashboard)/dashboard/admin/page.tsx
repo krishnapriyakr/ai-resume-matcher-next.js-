@@ -1,69 +1,95 @@
-// app/(dashboard)/dashboard/admin/page.tsx
-
 import { getServerSession } from 'next-auth'
 import { redirect } from 'next/navigation'
+import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
-import { LogoutButton } from '@/app/components/LogoutButton'
-import { Card, CardBody, CardHeader } from '@/app/components/ui/Card'
+import { AdminUsersPanel } from '@/app/components/AdminUsersPanel'
 
 export default async function AdminDashboardPage() {
-  const session = await getServerSession()
-  
-  // ✅ If not logged in, go to login
-  if (!session?.user) {
+  const session = await getServerSession(authOptions)
+
+  if (!session?.user?.email) {
     redirect('/login')
   }
 
-  // ✅ Get user from database
-  const user = await prisma.user.findUnique({
-    where: { email: session.user.email! },
+  const currentUser = await prisma.user.findUnique({
+    where: { email: session.user.email },
+    select: { id: true, name: true, role: true },
   })
 
-  // ✅ If NOT ADMIN, go to regular dashboard (not admin)
-  if (user?.role !== 'ADMIN') {
+  if (!currentUser || currentUser.role !== 'ADMIN') {
     redirect('/dashboard')
   }
 
-  // ✅ Admin Dashboard - Only shown to admins
-  return (
-    <div className="p-6 max-w-7xl mx-auto">
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-3xl font-bold text-gray-900">
-          Admin Dashboard
-        </h1>
-        <LogoutButton />
-      </div>
-      
-      <p className="text-gray-600 mb-8">
-        Welcome, <span className="font-semibold">{user?.name}</span>! 
-        You have <span className="font-semibold text-blue-600">ADMIN</span> privileges.
-      </p>
+  const [users, resumeStats] = await Promise.all([
+    prisma.user.findMany({
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        createdAt: true,
+        _count: { select: { resumes: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    }),
+    prisma.resume.groupBy({
+      by: ['status'],
+      _count: { _all: true },
+    }),
+  ])
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <Card>
-          <CardBody>
-            <h3 className="text-lg font-semibold text-gray-800">Manage Users</h3>
-            <p className="text-gray-600 text-sm mt-1">View and manage all users</p>
-            <button className="mt-3 text-blue-600 hover:underline">Manage →</button>
-          </CardBody>
-        </Card>
-        
-        <Card>
-          <CardBody>
-            <h3 className="text-lg font-semibold text-gray-800">Manage Jobs</h3>
-            <p className="text-gray-600 text-sm mt-1">Post and manage job listings</p>
-            <button className="mt-3 text-blue-600 hover:underline">Manage →</button>
-          </CardBody>
-        </Card>
-        
-        <Card>
-          <CardBody>
-            <h3 className="text-lg font-semibold text-gray-800">Analytics</h3>
-            <p className="text-gray-600 text-sm mt-1">View platform analytics</p>
-            <button className="mt-3 text-blue-600 hover:underline">View →</button>
-          </CardBody>
-        </Card>
+  const totalResumes = resumeStats.reduce((sum, g) => sum + g._count._all, 0)
+  const parsedResumes =
+    resumeStats.find((g) => g.status === 'COMPLETED')?._count._all ?? 0
+  const hrCount = users.filter((u) => u.role === 'HR').length
+  const candidateCount = users.filter((u) => u.role === 'USER').length
+
+  const serializedUsers = users.map((u) => ({
+    ...u,
+    createdAt: u.createdAt.toISOString(),
+  }))
+
+  const kpis = [
+    { label: 'Total Accounts', value: users.length, meta: 'Across all roles' },
+    { label: 'HR Reviewers', value: hrCount, meta: 'Provisioned seats' },
+    { label: 'Candidates', value: candidateCount, meta: 'Registered talent' },
+    {
+      label: 'Parsed Resumes',
+      value: `${parsedResumes}/${totalResumes}`,
+      meta: 'AI extraction ratio',
+    },
+  ]
+
+  return (
+    <div className="space-y-8">
+      <div className="border-b border-rule pb-7">
+        <p className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-accent">
+          System Governance
+        </p>
+        <h1 className="mt-2 font-serif text-[clamp(2.1rem,4vw,2.9rem)] leading-[1.05] text-ink">
+          Admin Console
+        </h1>
+        <p className="mt-1.5 text-[14.5px] text-ink-muted">
+          Signed in as <span className="font-medium text-ink">{currentUser.name}</span>.
+          Manage accounts, provision HR access, and monitor platform ingestion.
+        </p>
       </div>
+
+      <div className="grid grid-cols-2 divide-x divide-y divide-rule overflow-hidden rounded-xl border border-rule bg-paper-elevated lg:grid-cols-4 lg:divide-y-0">
+        {kpis.map((item) => (
+          <div key={item.label} className="p-5 sm:p-6">
+            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-faint">
+              {item.label}
+            </p>
+            <p className="mt-2 font-serif text-[38px] leading-none text-ink">
+              {item.value}
+            </p>
+            <p className="mt-2 text-[12px] text-ink-muted">{item.meta}</p>
+          </div>
+        ))}
+      </div>
+
+      <AdminUsersPanel initialUsers={serializedUsers} />
     </div>
   )
 }

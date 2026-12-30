@@ -1,36 +1,37 @@
-// app/api/admin/users/route.ts
-
 import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
-import { prisma } from '@/lib/prisma'
 import bcrypt from 'bcryptjs'
+import { authOptions } from '@/lib/auth'
+import { prisma } from '@/lib/prisma'
 
-// ✅ GET all users (Admin only)
-export async function GET() {
-  try {
-    // Check if user is authenticated and is ADMIN
-    const session = await getServerSession()
-    
-    if (!session?.user) {
-      return NextResponse.json(
-        { error: 'Unauthorized' },
-        { status: 401 }
-      )
-    }
+async function requireAdmin() {
+  const session = await getServerSession(authOptions)
+  if (!session?.user?.email) {
+    return { error: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) }
+  }
 
-    // Check if user is Admin
-    const currentUser = await prisma.user.findUnique({
-      where: { email: session.user.email! },
-    })
+  const currentUser = await prisma.user.findUnique({
+    where: { email: session.user.email },
+    select: { id: true, role: true },
+  })
 
-    if (currentUser?.role !== 'ADMIN') {
-      return NextResponse.json(
+  if (!currentUser || currentUser.role !== 'ADMIN') {
+    return {
+      error: NextResponse.json(
         { error: 'Forbidden: Admin access required' },
         { status: 403 }
-      )
+      ),
     }
+  }
 
-    // Get all users
+  return { currentUser }
+}
+
+export async function GET() {
+  try {
+    const auth = await requireAdmin()
+    if (auth.error) return auth.error
+
     const users = await prisma.user.findMany({
       select: {
         id: true,
@@ -38,6 +39,9 @@ export async function GET() {
         email: true,
         role: true,
         createdAt: true,
+        _count: {
+          select: { resumes: true },
+        },
       },
       orderBy: { createdAt: 'desc' },
     })
@@ -52,56 +56,40 @@ export async function GET() {
   }
 }
 
-// ✅ Create HR user (Admin only)
 export async function POST(request: Request) {
   try {
-    // Check if user is authenticated and is ADMIN
-    const session = await getServerSession()
-    
-    if (!session?.user) {
-      return NextResponse.json(
-        { error: 'Unauthorized' },
-        { status: 401 }
-      )
-    }
+    const auth = await requireAdmin()
+    if (auth.error) return auth.error
 
-    const currentUser = await prisma.user.findUnique({
-      where: { email: session.user.email! },
-    })
-
-    if (currentUser?.role !== 'ADMIN') {
-      return NextResponse.json(
-        { error: 'Forbidden: Admin access required' },
-        { status: 403 }
-      )
-    }
-
-    // Get HR data from request body
-    const { name, email, password } = await request.json()
+    const body = await request.json()
+    const name = typeof body?.name === 'string' ? body.name.trim() : ''
+    const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : ''
+    const password = typeof body?.password === 'string' ? body.password : ''
 
     if (!name || !email || !password) {
       return NextResponse.json(
-        { error: 'Missing fields: name, email, and password are required' },
+        { error: 'Name, email, and password are required' },
         { status: 400 }
       )
     }
 
-    // Check if email already exists
-    const existingUser = await prisma.user.findUnique({
-      where: { email },
-    })
+    if (password.length < 6) {
+      return NextResponse.json(
+        { error: 'Password must be at least 6 characters' },
+        { status: 400 }
+      )
+    }
 
+    const existingUser = await prisma.user.findUnique({ where: { email } })
     if (existingUser) {
       return NextResponse.json(
-        { error: 'User already exists with this email' },
-        { status: 400 }
+        { error: 'A user already exists with this email' },
+        { status: 409 }
       )
     }
 
-    // Hash password
     const hashedPassword = await bcrypt.hash(password, 10)
 
-    // Create HR user
     const hrUser = await prisma.user.create({
       data: {
         name,
@@ -109,14 +97,22 @@ export async function POST(request: Request) {
         password: hashedPassword,
         role: 'HR',
       },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        createdAt: true,
+        _count: {
+          select: { resumes: true },
+        },
+      },
     })
-
-    const { password: _, ...hrWithoutPassword } = hrUser
 
     return NextResponse.json(
       {
-        message: 'HR user created successfully',
-        user: hrWithoutPassword,
+        message: 'HR account created successfully',
+        user: hrUser,
       },
       { status: 201 }
     )

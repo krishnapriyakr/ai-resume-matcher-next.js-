@@ -1,23 +1,15 @@
-// app/api/auth/me/route.ts
-
 import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
-import { authOptions } from '../[...nextauth]/route'
+import { authOptions } from '@/lib/auth'
 
 export async function GET() {
   try {
-    // Get the current session
     const session = await getServerSession(authOptions)
 
-    // If no session, user is not logged in
     if (!session?.user) {
-      return NextResponse.json(
-        { error: 'Not authenticated' },
-        { status: 401 }
-      )
+      return NextResponse.json({ error: 'Not authenticated' }, { status: 401 })
     }
 
-    // Return user info from session
     return NextResponse.json({
       user: {
         id: session.user.id,

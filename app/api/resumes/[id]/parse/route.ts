@@ -1,54 +1,40 @@
-// app/api/resumes/[id]/parse/route.ts
-
 import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
+import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { parseResumeWithAI } from '@/lib/aiParser'
 
-export async function POST(
-  req: Request,
-  { params }: { params: { id: string } }
-) {
-  try {
-    console.log('🔍 Starting resume parsing for ID:', params.id)
+type RouteContext = {
+  params: Promise<{ id: string }>
+}
 
-    //  Check authentication
-    const session = await getServerSession()
-    if (!session?.user) {
-      return NextResponse.json(
-        { error: 'Unauthorized' },
-        { status: 401 }
-      )
+export async function POST(_req: Request, context: RouteContext) {
+  const { id } = await context.params
+  let markedProcessing = false
+
+  try {
+    const session = await getServerSession(authOptions)
+    if (!session?.user?.email) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    //  Get user from database
     const user = await prisma.user.findUnique({
-      where: { email: session.user.email! },
+      where: { email: session.user.email },
+      select: { id: true },
     })
 
     if (!user) {
-      return NextResponse.json(
-        { error: 'User not found' },
-        { status: 404 }
-      )
+      return NextResponse.json({ error: 'User not found' }, { status: 404 })
     }
 
-    //  Get resume from database
     const resume = await prisma.resume.findFirst({
-      where: {
-        id: params.id,
-        userId: user.id,
-      },
+      where: { id, userId: user.id },
     })
 
     if (!resume) {
-      return NextResponse.json(
-        { error: 'Resume not found' },
-        { status: 404 }
-      )
+      return NextResponse.json({ error: 'Resume not found' }, { status: 404 })
     }
 
-    //  Check if already parsed
     if (resume.status === 'COMPLETED') {
       return NextResponse.json({
         message: 'Resume already parsed',
@@ -56,20 +42,16 @@ export async function POST(
       })
     }
 
-    //  Update status to PROCESSING
     await prisma.resume.update({
-      where: { id: params.id },
+      where: { id },
       data: { status: 'PROCESSING' },
     })
+    markedProcessing = true
 
-    //  Parse resume with AI
-    console.log('🤖 Starting AI parsing...')
     const parsedData = await parseResumeWithAI(resume.fileUrl)
-    console.log(' AI parsing completed')
 
-    //  Update database with parsed data
     const updatedResume = await prisma.resume.update({
-      where: { id: params.id },
+      where: { id },
       data: {
         status: 'COMPLETED',
         skills: parsedData.skills,
@@ -77,7 +59,7 @@ export async function POST(
         education: parsedData.education,
         parsedText: parsedData.rawText,
         parsedAt: new Date(),
-        matchScore: 0, // Will be calculated later
+        matchScore: 0,
       },
     })
 
@@ -88,18 +70,21 @@ export async function POST(
         summary: parsedData.summary,
       },
     })
-  } catch (error: any) {
+  } catch (error) {
     console.error('Parse error:', error)
 
-    //  Update status to FAILED
-    await prisma.resume.update({
-      where: { id: params.id },
-      data: { status: 'FAILED' },
-    })
+    if (markedProcessing) {
+      await prisma.resume
+        .update({
+          where: { id },
+          data: { status: 'FAILED' },
+        })
+        .catch(() => undefined)
+    }
 
-    return NextResponse.json(
-      { error: error.message || 'Failed to parse resume' },
-      { status: 500 }
-    )
+    const message =
+      error instanceof Error ? error.message : 'Failed to parse resume'
+
+    return NextResponse.json({ error: message }, { status: 500 })
   }
 }

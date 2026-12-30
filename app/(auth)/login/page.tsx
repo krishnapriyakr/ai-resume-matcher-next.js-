@@ -1,26 +1,22 @@
-// app/(auth)/login/page.tsx
-
 'use client'
 
-import { useState } from 'react'
+import { Suspense, useState } from 'react'
 import { signIn } from 'next-auth/react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
-import { Card, CardBody, CardHeader } from '@/app/components/ui/Card'
+import { ArrowRight } from 'lucide-react'
+import { toast } from 'react-hot-toast'
+import { AuthShell } from '@/app/(auth)/AuthShell'
 import { Button } from '@/app/components/ui/Button'
 import { Input } from '@/app/components/ui/Input'
-import { toast } from 'react-hot-toast'
 
-export default function LoginPage() {
+function LoginForm() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const callbackUrl = searchParams.get('callbackUrl') || '/dashboard'
-  
+
   const [isLoading, setIsLoading] = useState(false)
-  const [formData, setFormData] = useState({
-    email: '',
-    password: '',
-  })
+  const [formData, setFormData] = useState({ email: '', password: '' })
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({})
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -35,88 +31,108 @@ export default function LoginPage() {
     e.preventDefault()
 
     const newErrors: { email?: string; password?: string } = {}
-    if (!formData.email) newErrors.email = 'Email is required'
+    if (!formData.email.trim()) newErrors.email = 'Email is required'
     if (!formData.password) newErrors.password = 'Password is required'
-    
+
     if (Object.keys(newErrors).length > 0) {
       setErrors(newErrors)
       return
     }
 
     setIsLoading(true)
-
     try {
       const result = await signIn('credentials', {
-        email: formData.email,
+        email: formData.email.trim().toLowerCase(),
         password: formData.password,
         redirect: false,
-        callbackUrl: callbackUrl,
+        callbackUrl,
       })
 
       if (result?.error) {
         toast.error('Invalid email or password')
       } else {
-        toast.success('Login successful!')
-        // Redirect to the callback URL or dashboard
+        toast.success('Welcome back')
         router.push(callbackUrl)
         router.refresh()
       }
-    } catch (error) {
-      toast.error('Something went wrong')
+    } catch {
+      toast.error('Something went wrong. Please try again.')
     } finally {
       setIsLoading(false)
     }
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4">
-      <Card className="max-w-md w-full">
-        <CardHeader>
-          <h1 className="text-2xl font-bold text-gray-900 text-center">
-            Welcome Back
-          </h1>
-          <p className="text-sm text-gray-500 text-center mt-1">
-            Sign in to your account
-          </p>
-        </CardHeader>
-        <CardBody>
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <Input
-              label="Email"
-              type="email"
-              name="email"
-              value={formData.email}
-              onChange={handleChange}
-              error={errors.email}
-              placeholder="you@company.com"
-            />
-            <Input
-              label="Password"
-              type="password"
-              name="password"
-              value={formData.password}
-              onChange={handleChange}
-              error={errors.password}
-              placeholder="••••••••"
-            />
-            <Button
-              type="submit"
-              className="w-full"
-              isLoading={isLoading}
-            >
-              Sign In
-            </Button>
-          </form>
-        </CardBody>
-        <div className="px-6 py-4 border-t text-center">
-          <p className="text-sm text-gray-600">
-            Don't have an account?{' '}
-            <Link href="/register" className="text-blue-600 hover:underline font-medium">
-              Sign up
-            </Link>
-          </p>
-        </div>
-      </Card>
+    <div className="animate-rise">
+      <p className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-accent">
+        Sign in
+      </p>
+      <h2 className="mt-2 font-serif text-[38px] leading-tight text-ink">
+        Access your workspace
+      </h2>
+      <p className="mt-2 text-[14px] text-ink-muted">
+        Enter your credentials to continue to your dashboard.
+      </p>
+
+      <form onSubmit={handleSubmit} className="mt-8 space-y-5" noValidate>
+        <Input
+          label="Email address"
+          type="email"
+          name="email"
+          autoComplete="email"
+          value={formData.email}
+          onChange={handleChange}
+          error={errors.email}
+          placeholder="you@company.com"
+        />
+        <Input
+          label="Password"
+          type="password"
+          name="password"
+          autoComplete="current-password"
+          value={formData.password}
+          onChange={handleChange}
+          error={errors.password}
+          placeholder="Enter your password"
+        />
+        <Button type="submit" size="lg" className="w-full" isLoading={isLoading}>
+          Sign in
+          {!isLoading && <ArrowRight className="h-4 w-4" />}
+        </Button>
+      </form>
+
+      <p className="mt-7 border-t border-rule pt-6 text-center text-[13.5px] text-ink-muted">
+        New to AI Resume Matcher?{' '}
+        <Link
+          href="/register"
+          className="font-medium text-accent underline-offset-4 hover:underline"
+        >
+          Create an account
+        </Link>
+      </p>
     </div>
+  )
+}
+
+export default function LoginPage() {
+  return (
+    <AuthShell
+      eyebrow="Precision Talent Index"
+      heading="Clarity for every hiring decision."
+      subheading="Sign in as a candidate to manage parsed resumes, as HR to review talent pipelines, or as an admin to govern access."
+    >
+      <Suspense
+        fallback={
+          <div className="space-y-4">
+            <div className="h-4 w-20 animate-pulse rounded bg-paper-muted" />
+            <div className="h-10 w-64 animate-pulse rounded bg-paper-muted" />
+            <div className="h-12 w-full animate-pulse rounded-lg bg-paper-muted" />
+            <div className="h-12 w-full animate-pulse rounded-lg bg-paper-muted" />
+          </div>
+        }
+      >
+        <LoginForm />
+      </Suspense>
+    </AuthShell>
   )
 }

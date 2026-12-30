@@ -1,91 +1,94 @@
-// app/api/resumes/route.ts
-
 import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
-import { prisma } from '@/lib/prisma'
 import { writeFile, mkdir } from 'fs/promises'
 import path from 'path'
+import { authOptions } from '@/lib/auth'
+import { prisma } from '@/lib/prisma'
+import {
+  buildPrivateFileUrl,
+  buildStoredFileName,
+  getPrivateUploadRoot,
+  sanitizeOriginalFileName,
+} from '@/lib/resumeStorage'
 
-//  POST - Upload a resume
+const ALLOWED_TYPES = new Set([
+  'application/pdf',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+])
+const ALLOWED_EXTENSIONS = new Set(['.pdf', '.doc', '.docx'])
+const MAX_FILE_SIZE = 10 * 1024 * 1024 // 10MB
+
 export async function POST(req: Request) {
   try {
-    // Check if user is logged in
-    const session = await getServerSession()
-    if (!session?.user) {
-      return NextResponse.json(
-        { error: 'Unauthorized' },
-        { status: 401 }
-      )
+    const session = await getServerSession(authOptions)
+    if (!session?.user?.email) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    // Get user from database
     const user = await prisma.user.findUnique({
-      where: { email: session.user.email! },
+      where: { email: session.user.email },
+      select: { id: true },
     })
 
     if (!user) {
-      return NextResponse.json(
-        { error: 'User not found' },
-        { status: 404 }
-      )
+      return NextResponse.json({ error: 'User not found' }, { status: 404 })
     }
 
-    // Get form data with file
     const formData = await req.formData()
-    const file = formData.get('resume') as File
+    const file = formData.get('resume')
 
-    if (!file) {
+    if (!(file instanceof File)) {
+      return NextResponse.json({ error: 'No file uploaded' }, { status: 400 })
+    }
+
+    const safeOriginalName = sanitizeOriginalFileName(file.name)
+    const ext = path.extname(safeOriginalName).toLowerCase()
+
+    if (!ALLOWED_TYPES.has(file.type) || !ALLOWED_EXTENSIONS.has(ext)) {
       return NextResponse.json(
-        { error: 'No file uploaded' },
+        { error: 'Only PDF, DOC, and DOCX files are allowed' },
         { status: 400 }
       )
     }
 
-    // Check file type
-    const allowedTypes = ['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document']
-    if (!allowedTypes.includes(file.type)) {
-      return NextResponse.json(
-        { error: 'Only PDF, DOC, DOCX files are allowed' },
-        { status: 400 }
-      )
+    if (file.size === 0) {
+      return NextResponse.json({ error: 'Uploaded file is empty' }, { status: 400 })
     }
 
-    // Check file size (max 10MB)
-    if (file.size > 10 * 1024 * 1024) {
+    if (file.size > MAX_FILE_SIZE) {
       return NextResponse.json(
         { error: 'File size must be less than 10MB' },
         { status: 400 }
       )
     }
 
-    // Create uploads directory if it doesn't exist
-    const uploadDir = path.join(process.cwd(), 'public', 'uploads', 'resumes')
+    const uploadDir = getPrivateUploadRoot()
     await mkdir(uploadDir, { recursive: true })
 
-    // Save file
-    const bytes = await file.arrayBuffer()
-    const buffer = Buffer.from(bytes)
-    const fileName = `${Date.now()}-${file.name}`
-    const filePath = path.join(uploadDir, fileName)
+    const storedFileName = buildStoredFileName(safeOriginalName)
+    const filePath = path.join(uploadDir, storedFileName)
+    const buffer = Buffer.from(await file.arrayBuffer())
     await writeFile(filePath, buffer)
 
-    // Save to database
     const resume = await prisma.resume.create({
       data: {
         userId: user.id,
-        fileName: file.name,
-        fileUrl: `/uploads/resumes/${fileName}`,
+        fileName: safeOriginalName,
+        fileUrl: buildPrivateFileUrl(storedFileName),
         fileSize: file.size,
         fileType: file.type,
         status: 'PENDING',
       },
     })
 
-    return NextResponse.json({
-      message: 'Resume uploaded successfully',
-      data: resume,
-    })
-
+    return NextResponse.json(
+      {
+        message: 'Resume uploaded successfully',
+        data: resume,
+      },
+      { status: 201 }
+    )
   } catch (error) {
     console.error('Upload error:', error)
     return NextResponse.json(
@@ -95,27 +98,20 @@ export async function POST(req: Request) {
   }
 }
 
-//  GET - Get all resumes for current user
 export async function GET() {
   try {
-    const session = await getServerSession()
-    
-    if (!session?.user) {
-      return NextResponse.json(
-        { error: 'Unauthorized' },
-        { status: 401 }
-      )
+    const session = await getServerSession(authOptions)
+    if (!session?.user?.email) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
     const user = await prisma.user.findUnique({
-      where: { email: session.user.email! },
+      where: { email: session.user.email },
+      select: { id: true },
     })
 
     if (!user) {
-      return NextResponse.json(
-        { error: 'User not found' },
-        { status: 404 }
-      )
+      return NextResponse.json({ error: 'User not found' }, { status: 404 })
     }
 
     const resumes = await prisma.resume.findMany({
@@ -123,9 +119,7 @@ export async function GET() {
       orderBy: { createdAt: 'desc' },
     })
 
-    return NextResponse.json({
-      data: resumes,
-    })
+    return NextResponse.json({ data: resumes })
   } catch (error) {
     console.error('Get resumes error:', error)
     return NextResponse.json(

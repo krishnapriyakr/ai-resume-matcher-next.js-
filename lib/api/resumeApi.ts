@@ -1,6 +1,6 @@
-// lib/api/resumeApi.ts
-
 import { apiRequest, apiUpload } from './index'
+
+export type ResumeStatus = 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'FAILED'
 
 export interface Resume {
   id: string
@@ -9,41 +9,45 @@ export interface Resume {
   fileUrl: string
   fileSize: number
   fileType: string
-  status: 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'FAILED'
+  status: ResumeStatus
   skills: string[]
-  experience?: string
-  education?: string
-  matchScore?: number
+  experience?: string | null
+  education?: string | null
+  matchScore?: number | null
+  parsedAt?: string | null
+  summary?: string
   createdAt: string
   updatedAt: string
 }
 
 export const resumeApi = {
-  //  Upload a resume
   upload: async (file: File): Promise<{ message: string; data: Resume }> => {
     const formData = new FormData()
     formData.append('resume', file)
-    
     return apiUpload('/api/resumes', formData)
   },
 
-  //  Get all resumes for current user
   getAll: async (): Promise<{ data: Resume[] }> => {
     return apiRequest('/api/resumes')
   },
 
-  //  Get a single resume by ID
   getById: async (id: string): Promise<{ data: Resume }> => {
     return apiRequest(`/api/resumes/${id}`)
   },
 
-  //  Delete a resume
+  parse: async (id: string): Promise<{ message: string; data: Resume }> => {
+    return apiRequest(`/api/resumes/${id}/parse`, { method: 'POST' })
+  },
+
   delete: async (id: string): Promise<{ message: string }> => {
     return apiRequest(`/api/resumes/${id}`, { method: 'DELETE' })
   },
 
-  //  Get resume parsing status
-  getStatus: async (id: string): Promise<{ data: { status: string; parsedData?: any } }> => {
+  getStatus: async (
+    id: string
+  ): Promise<{ data: { status: ResumeStatus; parsedData?: Record<string, unknown> } }> => {
     return apiRequest(`/api/resumes/${id}/status`)
   },
+
+  getFileUrl: (id: string): string => `/api/resumes/${id}/file`,
 }

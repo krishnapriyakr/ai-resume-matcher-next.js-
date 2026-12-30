@@ -1,7 +1,4 @@
-// lib/api/index.ts
-
-//  Base API client with error handling
-export async function apiRequest<T = any>(
+export async function apiRequest<T = unknown>(
   endpoint: string,
   options?: RequestInit
 ): Promise<T> {
@@ -19,11 +16,10 @@ export async function apiRequest<T = any>(
     throw new Error(data.error || data.message || 'API request failed')
   }
 
-  return data
+  return data as T
 }
 
-//  For file uploads (multipart/form-data)
-export async function apiUpload<T = any>(
+export async function apiUpload<T = unknown>(
   endpoint: string,
   formData: FormData
 ): Promise<T> {
@@ -38,5 +34,5 @@ export async function apiUpload<T = any>(
     throw new Error(data.error || data.message || 'Upload failed')
   }
 
-  return data
+  return data as T
 }

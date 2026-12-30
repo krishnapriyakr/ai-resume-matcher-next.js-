@@ -1,9 +1,7 @@
-// lib/aiParser.ts
-
-import openai, { RESUME_PARSE_PROMPT } from './openai'
+import { getOpenAIClient, RESUME_PARSE_PROMPT } from './openai'
 import { extractTextFromFile } from './pdfParser'
 
-interface ParsedResume {
+export interface ParsedResume {
   skills: string[]
   experience: string
   education: string
@@ -12,56 +10,66 @@ interface ParsedResume {
 }
 
 export async function parseResumeWithAI(fileUrl: string): Promise<ParsedResume> {
-  try {
-    //  Step 1: Extract text from file
-    console.log('📄 Extracting text from resume...')
-    const text = await extractTextFromFile(fileUrl)
-    
-    if (!text || text.length < 50) {
-      throw new Error('Could not extract enough text from resume')
-    }
+  const text = await extractTextFromFile(fileUrl)
 
-    console.log(' Text extracted:', text.substring(0, 200) + '...')
+  if (!text || text.length < 50) {
+    throw new Error(
+      'Could not extract enough readable text from this resume. Make sure it is not a scanned image PDF.'
+    )
+  }
 
-    //  Step 2: Send to OpenAI for parsing
-    console.log('🤖 Sending to OpenAI for parsing...')
-    
-    const response = await openai.chat.completions.create({
-      model: 'gpt-4-turbo-preview',
-      messages: [
-        {
-          role: 'system',
-          content: 'You are a resume parsing expert. Extract information from resumes and return JSON.',
-        },
-        {
-          role: 'user',
-          content: `${RESUME_PARSE_PROMPT}\n\n${text}`,
-        },
-      ],
-      temperature: 0.1,
-      response_format: { type: 'json_object' },
-    })
+  const openai = getOpenAIClient()
+  const model = process.env.OPENAI_MODEL || 'gpt-4o-mini'
 
-    //  Step 3: Parse response
-    const content = response.choices[0]?.message?.content
-    
-    if (!content) {
-      throw new Error('No response from OpenAI')
-    }
+  const response = await openai.chat.completions.create({
+    model,
+    messages: [
+      {
+        role: 'system',
+        content:
+          'You are a precision resume parsing assistant. Always respond with valid JSON matching the requested schema.',
+      },
+      {
+        role: 'user',
+        content: `${RESUME_PARSE_PROMPT}\n\n${text}`,
+      },
+    ],
+    temperature: 0.1,
+    response_format: { type: 'json_object' },
+  })
 
-    console.log(' OpenAI response received')
-    
-    const parsedData = JSON.parse(content)
+  const content = response.choices[0]?.message?.content
+  if (!content) {
+    throw new Error('OpenAI returned an empty response')
+  }
 
-    return {
-      skills: parsedData.skills || [],
-      experience: parsedData.experience || '0 years',
-      education: parsedData.education || 'Not specified',
-      summary: parsedData.summary || 'No summary available',
-      rawText: text,
-    }
-  } catch (error) {
-    console.error('AI parsing error:', error)
-    throw new Error('Failed to parse resume with AI')
+  const parsedData = JSON.parse(content) as Partial<{
+    skills: unknown
+    experience: unknown
+    education: unknown
+    summary: unknown
+  }>
+
+  const skills = Array.isArray(parsedData.skills)
+    ? parsedData.skills
+        .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+        .map((s) => s.trim())
+    : []
+
+  return {
+    skills,
+    experience:
+      typeof parsedData.experience === 'string' && parsedData.experience.trim()
+        ? parsedData.experience.trim()
+        : 'Not specified',
+    education:
+      typeof parsedData.education === 'string' && parsedData.education.trim()
+        ? parsedData.education.trim()
+        : 'Not specified',
+    summary:
+      typeof parsedData.summary === 'string' && parsedData.summary.trim()
+        ? parsedData.summary.trim()
+        : 'No summary available',
+    rawText: text,
   }
 }

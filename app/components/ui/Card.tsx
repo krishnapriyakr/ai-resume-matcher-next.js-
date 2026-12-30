@@ -1,4 +1,4 @@
-// components/ui/Card.tsx
+import { cn } from '@/lib/utils'
 
 interface CardProps {
   children: React.ReactNode
@@ -7,20 +7,38 @@ interface CardProps {
 
 export function Card({ children, className = '' }: CardProps) {
   return (
-    <div className={`bg-white rounded-xl shadow-sm border border-gray-200 ${className}`}>
+    <div
+      className={cn(
+        'bg-paper-elevated rounded-xl border border-rule transition-colors',
+        className
+      )}
+    >
       {children}
     </div>
   )
 }
 
 export function CardHeader({ children, className = '' }: CardProps) {
-  return <div className={`px-6 py-4 border-b ${className}`}>{children}</div>
+  return (
+    <div className={cn('px-6 py-5 border-b border-rule', className)}>
+      {children}
+    </div>
+  )
 }
 
 export function CardBody({ children, className = '' }: CardProps) {
-  return <div className={`px-6 py-4 ${className}`}>{children}</div>
+  return <div className={cn('px-6 py-5', className)}>{children}</div>
 }
 
 export function CardFooter({ children, className = '' }: CardProps) {
-  return <div className={`px-6 py-4 border-t ${className}`}>{children}</div>
+  return (
+    <div
+      className={cn(
+        'px-6 py-4 border-t border-rule bg-paper/60 rounded-b-xl',
+        className
+      )}
+    >
+      {children}
+    </div>
+  )
 }

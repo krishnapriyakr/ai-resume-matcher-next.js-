@@ -1,36 +1,45 @@
-// app/api/resumes/[id]/route.ts
-
 import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
-import { prisma } from '@/lib/prisma'
 import { unlink } from 'fs/promises'
-import path from 'path'
+import type { ResumeStatus } from '@prisma/client'
+import { authOptions } from '@/lib/auth'
+import { prisma } from '@/lib/prisma'
+import { resolveResumeFilePath } from '@/lib/resumeStorage'
 
-//  GET - Get a single resume by ID
-export async function GET(
-  req: Request,
-  { params }: { params: { id: string } }
-) {
+const VALID_STATUSES = new Set<ResumeStatus>([
+  'PENDING',
+  'PROCESSING',
+  'COMPLETED',
+  'FAILED',
+])
+
+type RouteContext = {
+  params: Promise<{ id: string }>
+}
+
+async function getAuthorizedUser() {
+  const session = await getServerSession(authOptions)
+  if (!session?.user?.email) return null
+
+  return prisma.user.findUnique({
+    where: { email: session.user.email },
+    select: { id: true, role: true },
+  })
+}
+
+export async function GET(_req: Request, context: RouteContext) {
   try {
-    const session = await getServerSession()
-    
-    if (!session?.user) {
+    const user = await getAuthorizedUser()
+    if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const user = await prisma.user.findUnique({
-      where: { email: session.user.email! },
-    })
-
-    if (!user) {
-      return NextResponse.json({ error: 'User not found' }, { status: 404 })
-    }
-
+    const { id } = await context.params
     const resume = await prisma.resume.findFirst({
-      where: {
-        id: params.id,
-        userId: user.id, //  Ensure user owns this resume
-      },
+      where:
+        user.role === 'ADMIN' || user.role === 'HR'
+          ? { id }
+          : { id, userId: user.id },
     })
 
     if (!resume) {
@@ -40,38 +49,33 @@ export async function GET(
     return NextResponse.json({ data: resume })
   } catch (error) {
     console.error('Get resume error:', error)
-    return NextResponse.json({ error: 'Failed to fetch resume' }, { status: 500 })
+    return NextResponse.json(
+      { error: 'Failed to fetch resume' },
+      { status: 500 }
+    )
   }
 }
 
-//  PUT - Update a resume (e.g., status, parsed data)
-export async function PUT(
-  req: Request,
-  { params }: { params: { id: string } }
-) {
+export async function PUT(req: Request, context: RouteContext) {
   try {
-    const session = await getServerSession()
-    
-    if (!session?.user) {
+    const user = await getAuthorizedUser()
+    if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const user = await prisma.user.findUnique({
-      where: { email: session.user.email! },
-    })
-
-    if (!user) {
-      return NextResponse.json({ error: 'User not found' }, { status: 404 })
-    }
-
+    const { id } = await context.params
     const body = await req.json()
     const { status, skills, experience, education, matchScore } = body
 
+    if (status !== undefined && !VALID_STATUSES.has(status)) {
+      return NextResponse.json(
+        { error: 'Invalid resume status' },
+        { status: 400 }
+      )
+    }
+
     const resume = await prisma.resume.findFirst({
-      where: {
-        id: params.id,
-        userId: user.id,
-      },
+      where: { id, userId: user.id },
     })
 
     if (!resume) {
@@ -79,13 +83,14 @@ export async function PUT(
     }
 
     const updatedResume = await prisma.resume.update({
-      where: { id: params.id },
+      where: { id },
       data: {
-        status: status || resume.status,
-        skills: skills || resume.skills,
-        experience: experience || resume.experience,
-        education: education || resume.education,
-        matchScore: matchScore || resume.matchScore,
+        status: status ?? resume.status,
+        skills: Array.isArray(skills) ? skills : resume.skills,
+        experience: typeof experience === 'string' ? experience : resume.experience,
+        education: typeof education === 'string' ? education : resume.education,
+        matchScore:
+          typeof matchScore === 'number' ? matchScore : resume.matchScore,
         parsedAt: status === 'COMPLETED' ? new Date() : resume.parsedAt,
       },
     })
@@ -96,59 +101,46 @@ export async function PUT(
     })
   } catch (error) {
     console.error('Update resume error:', error)
-    return NextResponse.json({ error: 'Failed to update resume' }, { status: 500 })
+    return NextResponse.json(
+      { error: 'Failed to update resume' },
+      { status: 500 }
+    )
   }
 }
 
-//  DELETE - Delete a resume
-export async function DELETE(
-  req: Request,
-  { params }: { params: { id: string } }
-) {
+export async function DELETE(_req: Request, context: RouteContext) {
   try {
-    const session = await getServerSession()
-    
-    if (!session?.user) {
+    const user = await getAuthorizedUser()
+    if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const user = await prisma.user.findUnique({
-      where: { email: session.user.email! },
-    })
-
-    if (!user) {
-      return NextResponse.json({ error: 'User not found' }, { status: 404 })
-    }
-
+    const { id } = await context.params
     const resume = await prisma.resume.findFirst({
-      where: {
-        id: params.id,
-        userId: user.id,
-      },
+      where: { id, userId: user.id },
     })
 
     if (!resume) {
       return NextResponse.json({ error: 'Resume not found' }, { status: 404 })
     }
 
-    // Delete the physical file
     try {
-      const filePath = path.join(process.cwd(), 'public', resume.fileUrl)
+      const filePath = resolveResumeFilePath(resume.fileUrl)
       await unlink(filePath)
-    } catch (fileError) {
-      console.warn('File not found, skipping deletion:', fileError)
+    } catch {
+      // File may already be missing on disk; continue removing DB record.
     }
 
-    //  Delete from database
     await prisma.resume.delete({
-      where: { id: params.id },
+      where: { id },
     })
 
-    return NextResponse.json({
-      message: 'Resume deleted successfully',
-    })
+    return NextResponse.json({ message: 'Resume deleted successfully' })
   } catch (error) {
     console.error('Delete resume error:', error)
-    return NextResponse.json({ error: 'Failed to delete resume' }, { status: 500 })
+    return NextResponse.json(
+      { error: 'Failed to delete resume' },
+      { status: 500 }
+    )
   }
 }
