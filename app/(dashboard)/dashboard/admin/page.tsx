@@ -1,23 +1,17 @@
-import { getServerSession } from 'next-auth'
 import { redirect } from 'next/navigation'
-import { authOptions } from '@/lib/auth'
+import { getCurrentUser, getRoleHomePath } from '@/lib/rbac'
 import { prisma } from '@/lib/prisma'
 import { AdminUsersPanel } from '@/app/components/AdminUsersPanel'
 
 export default async function AdminDashboardPage() {
-  const session = await getServerSession(authOptions)
+  const currentUser = await getCurrentUser()
 
-  if (!session?.user?.email) {
+  if (!currentUser) {
     redirect('/login')
   }
 
-  const currentUser = await prisma.user.findUnique({
-    where: { email: session.user.email },
-    select: { id: true, name: true, role: true },
-  })
-
-  if (!currentUser || currentUser.role !== 'ADMIN') {
-    redirect('/dashboard')
+  if (currentUser.role !== 'ADMIN') {
+    redirect(getRoleHomePath(currentUser.role))
   }
 
   const [users, resumeStats] = await Promise.all([

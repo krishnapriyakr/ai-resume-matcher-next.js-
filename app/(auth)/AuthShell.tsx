@@ -28,7 +28,7 @@ export function AuthShell({
             <p className="font-mono text-[10.5px] uppercase tracking-[0.18em] text-[#6fd1c1]">
               {eyebrow}
             </p>
-            <h1 className="mt-4 font-serif text-[46px] font-normal leading-[1.03] tracking-[-0.02em]">
+            <h1 className="mt-4 font-serif text-[40px] font-semibold leading-[1.06] tracking-[-0.03em]">
               {heading}
             </h1>
             <p className="mt-5 max-w-md text-[15px] leading-[1.65] text-paper/70">

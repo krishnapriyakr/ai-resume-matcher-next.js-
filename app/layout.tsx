@@ -1,31 +1,30 @@
 import type { Metadata } from 'next'
-import { Instrument_Serif, JetBrains_Mono, Plus_Jakarta_Sans } from 'next/font/google'
+import { IBM_Plex_Mono, Manrope, Space_Grotesk } from 'next/font/google'
 import { Toaster } from 'react-hot-toast'
 import './globals.css'
 
-const plusJakarta = Plus_Jakarta_Sans({
+const manrope = Manrope({
   subsets: ['latin'],
-  variable: '--font-jakarta',
+  variable: '--font-manrope',
   weight: ['400', '500', '600', '700'],
 })
 
-const instrumentSerif = Instrument_Serif({
+const spaceGrotesk = Space_Grotesk({
   subsets: ['latin'],
-  variable: '--font-instrument',
-  weight: ['400'],
-  style: ['normal', 'italic'],
+  variable: '--font-space-grotesk',
+  weight: ['400', '500', '600', '700'],
 })
 
-const jetbrainsMono = JetBrains_Mono({
+const ibmPlexMono = IBM_Plex_Mono({
   subsets: ['latin'],
-  variable: '--font-jetbrains',
+  variable: '--font-plex-mono',
   weight: ['400', '500', '600'],
 })
 
 export const metadata: Metadata = {
   title: 'AI Resume Matcher — Precision Talent Intelligence',
   description:
-    'Editorial-grade resume parsing, structured skill extraction, and AI-powered candidate-to-role matching.',
+    'Modern AI resume parsing, structured skill extraction, and role-governed candidate-to-role matching.',
 }
 
 export default function RootLayout({
@@ -36,7 +35,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${plusJakarta.variable} ${instrumentSerif.variable} ${jetbrainsMono.variable}`}
+      className={`${manrope.variable} ${spaceGrotesk.variable} ${ibmPlexMono.variable}`}
       suppressHydrationWarning
     >
       <body className="min-h-screen bg-paper text-ink antialiased" suppressHydrationWarning>
@@ -51,6 +50,7 @@ export default function RootLayout({
               border: '1px solid #2b2a27',
               borderRadius: '10px',
               fontSize: '13px',
+              fontFamily: 'var(--font-sans)',
               padding: '10px 14px',
             },
             success: {

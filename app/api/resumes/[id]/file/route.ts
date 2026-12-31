@@ -1,8 +1,7 @@
 import { NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
 import { readFile } from 'fs/promises'
-import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { requireRole } from '@/lib/rbac'
 import { resolveResumeFilePath } from '@/lib/resumeStorage'
 
 type RouteContext = {
@@ -11,26 +10,15 @@ type RouteContext = {
 
 export async function GET(_req: Request, context: RouteContext) {
   try {
-    const session = await getServerSession(authOptions)
-    if (!session?.user?.email) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
-    const user = await prisma.user.findUnique({
-      where: { email: session.user.email },
-      select: { id: true, role: true },
-    })
-
-    if (!user) {
-      return NextResponse.json({ error: 'User not found' }, { status: 404 })
-    }
+    const auth = await requireRole(['USER', 'HR', 'ADMIN'])
+    if (auth.error) return auth.error
 
     const { id } = await context.params
     const resume = await prisma.resume.findFirst({
       where:
-        user.role === 'ADMIN' || user.role === 'HR'
+        auth.user.role === 'ADMIN' || auth.user.role === 'HR'
           ? { id }
-          : { id, userId: user.id },
+          : { id, userId: auth.user.id },
       select: { fileName: true, fileType: true, fileUrl: true },
     })
 

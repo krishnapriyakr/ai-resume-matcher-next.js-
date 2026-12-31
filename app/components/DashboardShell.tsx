@@ -46,15 +46,11 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
 
   const hrNav: NavItem[] = [
     { label: 'HR Overview', href: '/dashboard/hr', icon: Briefcase, exact: true },
-    { label: 'Upload Resume', href: '/dashboard/upload-resume', icon: UploadCloud },
-    { label: 'My Resumes', href: '/dashboard/resumes', icon: FileText },
   ]
 
   const adminNav: NavItem[] = [
     { label: 'Admin Console', href: '/dashboard/admin', icon: ShieldCheck, exact: true },
     { label: 'HR Workspace', href: '/dashboard/hr', icon: Users, exact: true },
-    { label: 'Upload Resume', href: '/dashboard/upload-resume', icon: UploadCloud },
-    { label: 'My Resumes', href: '/dashboard/resumes', icon: FileText },
   ]
 
   const navItems =
@@ -181,14 +177,16 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
           </div>
 
           <div className="flex items-center gap-3">
-            <Link
-              href="/dashboard/upload-resume"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-1.5 text-[12.5px] font-medium text-paper transition-colors hover:bg-accent-hover"
-            >
-              <UploadCloud className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Upload resume</span>
-              <span className="sm:hidden">Upload</span>
-            </Link>
+            {user.role === 'USER' && (
+              <Link
+                href="/dashboard/upload-resume"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-1.5 text-[12.5px] font-medium text-paper transition-colors hover:bg-accent-hover"
+              >
+                <UploadCloud className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Upload resume</span>
+                <span className="sm:hidden">Upload</span>
+              </Link>
+            )}
           </div>
         </header>
 

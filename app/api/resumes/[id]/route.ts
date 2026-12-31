@@ -1,9 +1,8 @@
 import { NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
 import { unlink } from 'fs/promises'
 import type { ResumeStatus } from '@prisma/client'
-import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { requireRole } from '@/lib/rbac'
 import { resolveResumeFilePath } from '@/lib/resumeStorage'
 
 const VALID_STATUSES = new Set<ResumeStatus>([
@@ -17,29 +16,17 @@ type RouteContext = {
   params: Promise<{ id: string }>
 }
 
-async function getAuthorizedUser() {
-  const session = await getServerSession(authOptions)
-  if (!session?.user?.email) return null
-
-  return prisma.user.findUnique({
-    where: { email: session.user.email },
-    select: { id: true, role: true },
-  })
-}
-
 export async function GET(_req: Request, context: RouteContext) {
   try {
-    const user = await getAuthorizedUser()
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
+    const auth = await requireRole(['USER', 'HR', 'ADMIN'])
+    if (auth.error) return auth.error
 
     const { id } = await context.params
     const resume = await prisma.resume.findFirst({
       where:
-        user.role === 'ADMIN' || user.role === 'HR'
+        auth.user.role === 'ADMIN' || auth.user.role === 'HR'
           ? { id }
-          : { id, userId: user.id },
+          : { id, userId: auth.user.id },
     })
 
     if (!resume) {
@@ -58,14 +45,13 @@ export async function GET(_req: Request, context: RouteContext) {
 
 export async function PUT(req: Request, context: RouteContext) {
   try {
-    const user = await getAuthorizedUser()
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
+    // Only the owning Candidate (USER) can edit resume fields (matchScore is server-computed)
+    const auth = await requireRole(['USER'])
+    if (auth.error) return auth.error
 
     const { id } = await context.params
     const body = await req.json()
-    const { status, skills, experience, education, matchScore } = body
+    const { status, skills, experience, education } = body
 
     if (status !== undefined && !VALID_STATUSES.has(status)) {
       return NextResponse.json(
@@ -75,7 +61,7 @@ export async function PUT(req: Request, context: RouteContext) {
     }
 
     const resume = await prisma.resume.findFirst({
-      where: { id, userId: user.id },
+      where: { id, userId: auth.user.id },
     })
 
     if (!resume) {
@@ -89,8 +75,6 @@ export async function PUT(req: Request, context: RouteContext) {
         skills: Array.isArray(skills) ? skills : resume.skills,
         experience: typeof experience === 'string' ? experience : resume.experience,
         education: typeof education === 'string' ? education : resume.education,
-        matchScore:
-          typeof matchScore === 'number' ? matchScore : resume.matchScore,
         parsedAt: status === 'COMPLETED' ? new Date() : resume.parsedAt,
       },
     })
@@ -110,14 +94,16 @@ export async function PUT(req: Request, context: RouteContext) {
 
 export async function DELETE(_req: Request, context: RouteContext) {
   try {
-    const user = await getAuthorizedUser()
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
+    // Owning Candidate (USER) or overseeing ADMIN can delete a resume; HR cannot
+    const auth = await requireRole(['USER', 'ADMIN'])
+    if (auth.error) return auth.error
 
     const { id } = await context.params
     const resume = await prisma.resume.findFirst({
-      where: { id, userId: user.id },
+      where:
+        auth.user.role === 'ADMIN'
+          ? { id }
+          : { id, userId: auth.user.id },
     })
 
     if (!resume) {

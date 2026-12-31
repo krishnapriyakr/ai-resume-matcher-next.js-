@@ -1,9 +1,8 @@
 import { NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
 import { writeFile, mkdir } from 'fs/promises'
 import path from 'path'
-import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { requireRole } from '@/lib/rbac'
 import {
   buildPrivateFileUrl,
   buildStoredFileName,
@@ -21,19 +20,9 @@ const MAX_FILE_SIZE = 10 * 1024 * 1024 // 10MB
 
 export async function POST(req: Request) {
   try {
-    const session = await getServerSession(authOptions)
-    if (!session?.user?.email) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
-    const user = await prisma.user.findUnique({
-      where: { email: session.user.email },
-      select: { id: true },
-    })
-
-    if (!user) {
-      return NextResponse.json({ error: 'User not found' }, { status: 404 })
-    }
+    // Only Candidates (USER) upload resumes to their personal vault
+    const auth = await requireRole(['USER'])
+    if (auth.error) return auth.error
 
     const formData = await req.formData()
     const file = formData.get('resume')
@@ -73,7 +62,7 @@ export async function POST(req: Request) {
 
     const resume = await prisma.resume.create({
       data: {
-        userId: user.id,
+        userId: auth.user.id,
         fileName: safeOriginalName,
         fileUrl: buildPrivateFileUrl(storedFileName),
         fileSize: file.size,
@@ -100,23 +89,17 @@ export async function POST(req: Request) {
 
 export async function GET() {
   try {
-    const session = await getServerSession(authOptions)
-    if (!session?.user?.email) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
+    const auth = await requireRole(['USER', 'HR', 'ADMIN'])
+    if (auth.error) return auth.error
 
-    const user = await prisma.user.findUnique({
-      where: { email: session.user.email },
-      select: { id: true },
-    })
-
-    if (!user) {
-      return NextResponse.json({ error: 'User not found' }, { status: 404 })
-    }
+    const isPrivileged = auth.user.role === 'ADMIN' || auth.user.role === 'HR'
 
     const resumes = await prisma.resume.findMany({
-      where: { userId: user.id },
+      where: isPrivileged ? undefined : { userId: auth.user.id },
       orderBy: { createdAt: 'desc' },
+      include: isPrivileged
+        ? { user: { select: { id: true, name: true, email: true } } }
+        : undefined,
     })
 
     return NextResponse.json({ data: resumes })

@@ -1,6 +1,5 @@
-import { getServerSession } from 'next-auth'
 import { redirect } from 'next/navigation'
-import { authOptions } from '@/lib/auth'
+import { getCurrentUser } from '@/lib/rbac'
 import { DashboardShell } from '@/app/components/DashboardShell'
 
 export default async function DashboardLayout({
@@ -8,18 +7,18 @@ export default async function DashboardLayout({
 }: {
   children: React.ReactNode
 }) {
-  const session = await getServerSession(authOptions)
+  const user = await getCurrentUser()
 
-  if (!session?.user) {
+  if (!user) {
     redirect('/login')
   }
 
   return (
     <DashboardShell
       user={{
-        name: session.user.name,
-        email: session.user.email,
-        role: session.user.role || 'USER',
+        name: user.name,
+        email: user.email,
+        role: user.role,
       }}
     >
       {children}

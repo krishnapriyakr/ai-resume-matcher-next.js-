@@ -1,14 +1,27 @@
-// prisma/seed.ts
-
+import { config as loadEnv } from 'dotenv'
 import { PrismaClient } from '@prisma/client'
 import bcrypt from 'bcryptjs'
+
+// Load .env first, then let .env.local override (matching Next.js env precedence)
+loadEnv({ path: '.env' })
+loadEnv({ path: '.env.local', override: true })
 
 const prisma = new PrismaClient()
 
 async function main() {
-  const adminEmail = process.env.ADMIN_EMAIL || 'admin@company.com'
-  const adminPassword = process.env.ADMIN_PASSWORD || 'admin123'
-  const adminName = process.env.ADMIN_NAME || 'System Admin'
+  const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase()
+  const adminPassword = process.env.ADMIN_PASSWORD
+  const adminName = process.env.ADMIN_NAME?.trim() || 'System Admin'
+
+  if (!adminEmail || !adminPassword) {
+    throw new Error(
+      'ADMIN_EMAIL and ADMIN_PASSWORD must be set in .env or .env.local before seeding.'
+    )
+  }
+
+  if (adminPassword.length < 6) {
+    throw new Error('ADMIN_PASSWORD must be at least 6 characters long.')
+  }
 
   const existingAdmin = await prisma.user.findUnique({
     where: { email: adminEmail },
@@ -23,12 +36,21 @@ async function main() {
         email: adminEmail,
         password: hashedPassword,
         role: 'ADMIN',
+        emailVerified: new Date(),
       },
     })
 
-    console.log(` Admin created: ${adminEmail}`)
+    console.log(`Admin account created: ${adminEmail}`)
   } else {
-    console.log(` Admin already exists: ${adminEmail}`)
+    if (existingAdmin.role !== 'ADMIN') {
+      await prisma.user.update({
+        where: { id: existingAdmin.id },
+        data: { role: 'ADMIN' },
+      })
+      console.log(`Existing account promoted to ADMIN: ${adminEmail}`)
+    } else {
+      console.log(`Admin account already exists: ${adminEmail}`)
+    }
   }
 }
 

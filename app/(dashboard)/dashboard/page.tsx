@@ -1,5 +1,4 @@
 import Link from 'next/link'
-import { getServerSession } from 'next-auth'
 import { redirect } from 'next/navigation'
 import {
   ArrowRight,
@@ -9,22 +8,13 @@ import {
   Sparkles,
   UploadCloud,
 } from 'lucide-react'
-import { authOptions } from '@/lib/auth'
+import { getCurrentUser } from '@/lib/rbac'
 import { prisma } from '@/lib/prisma'
 import { formatDate, formatFileSize } from '@/lib/utils'
 import { StatusBadge } from '@/app/components/ui/StatusBadge'
 
 export default async function DashboardPage() {
-  const session = await getServerSession(authOptions)
-
-  if (!session?.user?.email) {
-    redirect('/login')
-  }
-
-  const user = await prisma.user.findUnique({
-    where: { email: session.user.email },
-    select: { id: true, name: true, role: true },
-  })
+  const user = await getCurrentUser()
 
   if (!user) {
     redirect('/login')

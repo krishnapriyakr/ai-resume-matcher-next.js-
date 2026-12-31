@@ -2,6 +2,12 @@ import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 import { getToken } from 'next-auth/jwt'
 
+function roleHome(role: unknown): string {
+  if (role === 'ADMIN') return '/dashboard/admin'
+  if (role === 'HR') return '/dashboard/hr'
+  return '/dashboard'
+}
+
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl
   const isApiRoute = pathname.startsWith('/api/')
@@ -22,6 +28,7 @@ export async function proxy(req: NextRequest) {
 
   const role = token.role
 
+  // ADMIN-only API & dashboard routes
   if (pathname.startsWith('/api/admin') && role !== 'ADMIN') {
     return NextResponse.json(
       { error: 'Forbidden: Admin access required' },
@@ -30,11 +37,21 @@ export async function proxy(req: NextRequest) {
   }
 
   if (pathname.startsWith('/dashboard/admin') && role !== 'ADMIN') {
-    return NextResponse.redirect(new URL('/dashboard', req.url))
+    return NextResponse.redirect(new URL(roleHome(role), req.url))
   }
 
+  // HR & ADMIN workspace routes
   if (pathname.startsWith('/dashboard/hr') && role !== 'HR' && role !== 'ADMIN') {
-    return NextResponse.redirect(new URL('/dashboard', req.url))
+    return NextResponse.redirect(new URL(roleHome(role), req.url))
+  }
+
+  // Candidate-only resume upload and personal vault pages
+  if (
+    (pathname.startsWith('/dashboard/upload-resume') ||
+      pathname.startsWith('/dashboard/resumes')) &&
+    role !== 'USER'
+  ) {
+    return NextResponse.redirect(new URL(roleHome(role), req.url))
   }
 
   return NextResponse.next()
@@ -50,5 +67,7 @@ export const config = {
     '/api/resumes/:path*',
     '/api/jobs/:path*',
     '/api/match/:path*',
+    '/api/applications/:path*',
+    '/api/messages/:path*',
   ],
 }

@@ -1,35 +1,21 @@
 import { NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
 import bcrypt from 'bcryptjs'
-import { authOptions } from '@/lib/auth'
+import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
+import { requireRole } from '@/lib/rbac'
 
-async function requireAdmin() {
-  const session = await getServerSession(authOptions)
-  if (!session?.user?.email) {
-    return { error: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) }
-  }
-
-  const currentUser = await prisma.user.findUnique({
-    where: { email: session.user.email },
-    select: { id: true, role: true },
-  })
-
-  if (!currentUser || currentUser.role !== 'ADMIN') {
-    return {
-      error: NextResponse.json(
-        { error: 'Forbidden: Admin access required' },
-        { status: 403 }
-      ),
-    }
-  }
-
-  return { currentUser }
-}
+const createHrSchema = z.object({
+  name: z.string().trim().min(1, 'Name is required').max(120, 'Name is too long'),
+  email: z.string().trim().toLowerCase().email('Please enter a valid work email'),
+  password: z
+    .string()
+    .min(6, 'Password must be at least 6 characters')
+    .max(128, 'Password is too long'),
+})
 
 export async function GET() {
   try {
-    const auth = await requireAdmin()
+    const auth = await requireRole(['ADMIN'])
     if (auth.error) return auth.error
 
     const users = await prisma.user.findMany({
@@ -58,27 +44,18 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const auth = await requireAdmin()
+    const auth = await requireRole(['ADMIN'])
     if (auth.error) return auth.error
 
     const body = await request.json()
-    const name = typeof body?.name === 'string' ? body.name.trim() : ''
-    const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : ''
-    const password = typeof body?.password === 'string' ? body.password : ''
+    const parsed = createHrSchema.safeParse(body)
 
-    if (!name || !email || !password) {
-      return NextResponse.json(
-        { error: 'Name, email, and password are required' },
-        { status: 400 }
-      )
+    if (!parsed.success) {
+      const message = parsed.error.issues[0]?.message || 'Invalid HR account data'
+      return NextResponse.json({ error: message }, { status: 400 })
     }
 
-    if (password.length < 6) {
-      return NextResponse.json(
-        { error: 'Password must be at least 6 characters' },
-        { status: 400 }
-      )
-    }
+    const { name, email, password } = parsed.data
 
     const existingUser = await prisma.user.findUnique({ where: { email } })
     if (existingUser) {
@@ -90,6 +67,8 @@ export async function POST(request: Request) {
 
     const hashedPassword = await bcrypt.hash(password, 10)
 
+    // ADMIN provisioning via /api/admin/users ALWAYS creates an HR account.
+    // Any client-supplied `role` field is intentionally stripped by createHrSchema.
     const hrUser = await prisma.user.create({
       data: {
         name,

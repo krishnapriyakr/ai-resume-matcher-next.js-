@@ -1,25 +1,19 @@
-import { getServerSession } from 'next-auth'
 import { redirect } from 'next/navigation'
 import { Briefcase, CalendarClock, Sparkles, Users } from 'lucide-react'
-import { authOptions } from '@/lib/auth'
+import { getCurrentUser, getRoleHomePath } from '@/lib/rbac'
 import { prisma } from '@/lib/prisma'
 import { formatDate } from '@/lib/utils'
 import { StatusBadge } from '@/app/components/ui/StatusBadge'
 
 export default async function HRDashboardPage() {
-  const session = await getServerSession(authOptions)
+  const user = await getCurrentUser()
 
-  if (!session?.user?.email) {
+  if (!user) {
     redirect('/login')
   }
 
-  const user = await prisma.user.findUnique({
-    where: { email: session.user.email },
-    select: { id: true, name: true, role: true },
-  })
-
-  if (!user || (user.role !== 'HR' && user.role !== 'ADMIN')) {
-    redirect('/dashboard')
+  if (user.role !== 'HR' && user.role !== 'ADMIN') {
+    redirect(getRoleHomePath(user.role))
   }
 
   const [candidateCount, resumeCount, parsedCount, recentResumes] =

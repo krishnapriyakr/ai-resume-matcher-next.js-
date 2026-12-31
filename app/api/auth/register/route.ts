@@ -1,38 +1,49 @@
 import { NextRequest, NextResponse } from 'next/server'
 import bcrypt from 'bcryptjs'
+import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
+
+const registerSchema = z.object({
+  name: z.string().trim().min(1, 'Name is required').max(120, 'Name is too long'),
+  email: z.string().trim().toLowerCase().email('Please enter a valid email address'),
+  password: z
+    .string()
+    .min(6, 'Password must be at least 6 characters')
+    .max(128, 'Password is too long'),
+})
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json()
-    const name = typeof body?.name === 'string' ? body.name.trim() : ''
-    const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : ''
-    const password = typeof body?.password === 'string' ? body.password : ''
+    const parsed = registerSchema.safeParse(body)
 
-    if (!name || !email || !password) {
-      return NextResponse.json(
-        { error: 'Please provide name, email, and password' },
-        { status: 400 }
-      )
+    if (!parsed.success) {
+      const message = parsed.error.issues[0]?.message || 'Invalid registration data'
+      return NextResponse.json({ error: message }, { status: 400 })
     }
 
-    if (password.length < 6) {
-      return NextResponse.json(
-        { error: 'Password must be at least 6 characters' },
-        { status: 400 }
-      )
-    }
+    const { name, email, password } = parsed.data
 
-    const existingUser = await prisma.user.findUnique({ where: { email } })
+    const existingUser = await prisma.user.findUnique({
+      where: { email },
+      select: { id: true, password: true },
+    })
+
     if (existingUser) {
       return NextResponse.json(
-        { error: 'An account with this email already exists' },
+        {
+          error: existingUser.password
+            ? 'An account with this email already exists'
+            : 'This email is already linked to Google sign-in. Please continue with Google.',
+        },
         { status: 409 }
       )
     }
 
     const hashedPassword = await bcrypt.hash(password, 10)
 
+    // Self-registration ALWAYS creates a Candidate (USER) account.
+    // Any client-supplied `role` field is intentionally stripped by registerSchema.
     const user = await prisma.user.create({
       data: {
         name,

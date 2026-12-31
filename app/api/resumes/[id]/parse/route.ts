@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { requireRole } from '@/lib/rbac'
 import { parseResumeWithAI } from '@/lib/aiParser'
 
 type RouteContext = {
@@ -13,22 +12,12 @@ export async function POST(_req: Request, context: RouteContext) {
   let markedProcessing = false
 
   try {
-    const session = await getServerSession(authOptions)
-    if (!session?.user?.email) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
-    const user = await prisma.user.findUnique({
-      where: { email: session.user.email },
-      select: { id: true },
-    })
-
-    if (!user) {
-      return NextResponse.json({ error: 'User not found' }, { status: 404 })
-    }
+    // Only the owning Candidate (USER) triggers AI parsing on their resume
+    const auth = await requireRole(['USER'])
+    if (auth.error) return auth.error
 
     const resume = await prisma.resume.findFirst({
-      where: { id, userId: user.id },
+      where: { id, userId: auth.user.id },
     })
 
     if (!resume) {

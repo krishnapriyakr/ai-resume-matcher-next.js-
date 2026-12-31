@@ -24,9 +24,11 @@
   --color-slate-ink: #34485c;
   --color-slate-soft: #e8eef4;
 
-  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
-  --font-serif: var(--font-instrument), ui-serif, Georgia, serif;
-  --font-mono: var(--font-jetbrains), ui-monospace, SFMono-Regular, monospace;
+  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+  /* Remap legacy heading utility to Space Grotesk so the entire app shares one crisp modern style */
+  --font-serif: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, SFMono-Regular, monospace;
 }
 
 @layer base {
@@ -44,10 +46,23 @@
     overflow-x: hidden;
   }
 
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    letter-spacing: -0.025em;
+    font-weight: 600;
+  }
+
   ::selection {
     background-color: var(--color-accent-soft);
     color: var(--color-accent-hover);
   }
+}
+
+/* Give all heading typography a crisp geometric weight across the whole app */
+.font-serif {
+  font-family: var(--font-display);
+  letter-spacing: -0.025em;
+  font-weight: 600;
 }
 
 .bg-paper-grid {

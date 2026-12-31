@@ -141,9 +141,9 @@ export default function Home() {
               </span>
             </div>
 
-            <h1 className="animate-rise-delay-1 font-serif text-[clamp(2.9rem,6vw,5.1rem)] font-normal leading-[0.97] tracking-[-0.025em] text-ink">
+            <h1 className="animate-rise-delay-1 font-serif text-[clamp(2.6rem,5.4vw,4.5rem)] font-semibold leading-[1.03] tracking-[-0.035em] text-ink">
               Read every resume with{' '}
-              <em className="text-accent italic">editorial</em> precision.
+              <span className="text-accent">structured</span> precision.
             </h1>
 
             <p className="animate-rise-delay-2 mt-6 max-w-xl text-[16px] leading-[1.65] text-ink-muted sm:text-[17px]">
